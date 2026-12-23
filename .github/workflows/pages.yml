@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
 
@@ -41,12 +41,21 @@ jobs:
         continue-on-error: true
         run: python3 scripts/build_ics.py _site
 
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+
+      # GitHub 偶爾剛上傳完還找不到打包檔，第一次失敗就等 30 秒再試一次；兩次都失敗才算失敗
       - id: deployment
-        uses: actions/deploy-pages@v4
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: 等一下再重試
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+      - id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v5
 
   # 部署完自動打開正式網站檢查＋截圖，結果放到 checks 分支（Claude 用 git 讀取）
   # 每小時的排程不跑，省時間
